@@ -18,7 +18,7 @@ repeating billions of times until a match is found.
 
 -- Andreas M. Antonopolous, Mastering Bitcoin, O'Reilly
 
-[Open source version: https://github.com/bitcoinbook/bitcoinbook/blob/develop/ch04.asciidoc]
+Open source version: https://github.com/bitcoinbook/bitcoinbook/blob/develop/ch04_keys.adoc#vanity-addresses
 
 ## Features
 - Search for addresses containing strings of up to 8 characters. Each letter makes the search exponentially harder.
