@@ -1,7 +1,31 @@
 # BitcoinVanityAddressFinder
-Windows (WPF) application to find vanity bitcoin addresses using NBitcoin.
+Find legacy Bitcoin vanity addresses using NBitcoin. Choose the cross-platform .NET 10 CLI or the Windows WPF app.
 
-## Build
+## Command line
+
+From the repository root with the .NET 10 SDK or newer, try a disposable RegTest search:
+
+```sh
+dotnet run --project cli -c Release -- Cat --ignore-case --network regtest --address-only
+```
+
+For subsequent runs on Linux, use the built executable directly:
+
+```sh
+cli/bin/Release/net10.0/vanity --help
+cli/bin/Release/net10.0/vanity Love --prefix --threads 4
+cli/bin/Release/net10.0/vanity --dictionary --min-length 4 --suffix --ignore-case --network testnet
+```
+
+**The default network is main.** The second command searches for a mainnet address starting with `1Love`. The CLI prints the address and private key in Wallet Import Format (WIF) once. Keep the terminal and its scrollback private. The CLI refuses to print keys to redirected stdout. With `--address-only`, the key is discarded. Never send funds to that address.
+
+- Match anywhere by default. Combine `--prefix` and `--suffix` to require both ends. Prefixes skip the first address character. Dictionary matches at either end may be different words.
+- Text is case-sensitive by default and accepts 1–8 Base58 characters. Base58 omits `0`, `O`, `I` and lowercase `l`. With `--ignore-case`, valid alternate letter cases can match.
+- Dictionary minimum length is 3–7 (default 3). Use `--ignore-case` for dictionary prefixes on TestNet and RegTest because their second address character cannot be uppercase.
+- By default the search uses all but one logical processor, with at least one worker. Progress goes to stderr. Press Ctrl+C to cancel. Longer searches can take a very long time.
+- Run `bash cli/smoke-test.sh` on Linux to build and test the CLI.
+
+## Windows desktop build
 Clone in and build using Visual Studio. Community Edition is free.
 
 https://visualstudio.microsoft.com/vs/community/
