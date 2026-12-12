@@ -29,6 +29,7 @@ try
         throw new ArgumentException("Private keys require a terminal. Use --address-only for a disposable search.");
 
     var matches = options.CreateMatcher();
+    var filter = options.CreatePrefixFilter();
     using var cancel = new CancellationTokenSource();
     ConsoleCancelEventHandler stop = (_, e) =>
     {
@@ -57,14 +58,14 @@ try
         using var timer = new Timer(_ => Report(), null, 1000, 1000);
         Parallel.For(0, options.Threads, parallel, (_, state) =>
         {
+            var worker = new SearchWorker(options.Network, matches, filter);
             while (!state.ShouldExitCurrentIteration)
             {
-                using var key = new Key();
-                string address = key.PubKey.GetAddress(ScriptPubKeyType.Legacy, options.Network).ToString();
-                Interlocked.Increment(ref attempts);
-                if (!matches(address)) continue;
-
+                using var key = worker.SearchBatch(out int count);
+                Interlocked.Add(ref attempts, count);
+                if (key == null) continue;
                 state.Stop();
+                string address = key.PubKey.GetAddress(ScriptPubKeyType.Legacy, options.Network).ToString();
                 string output = options.AddressOnly ? address
                     : $"Address: {address}{Environment.NewLine}Private key (WIF): {key.GetWif(options.Network)}";
                 Interlocked.CompareExchange(ref result, output, null);

@@ -1,5 +1,4 @@
 using System.Buffers;
-using BitcoinVanityAddressFinder.Services;
 using NBitcoin;
 
 internal sealed class Options
@@ -84,14 +83,19 @@ internal sealed class Options
             || low.AsSpan().SequenceCompareTo(HighestN.AsSpan(0, value.Length)) <= 0;
     }
 
+    public PrefixFilter? CreatePrefixFilter() =>
+        prefix && !ignoreCase && text != null ? new PrefixFilter(Network, text) : null;
+
     public Func<string, bool> CreateMatcher()
     {
         if (text != null)
         {
             if (!CanStartWith(text))
                 throw new ArgumentException("This prefix is impossible on this network. Try --ignore-case or a different prefix.");
-            var verifier = new InputStringVerifierService(text, !ignoreCase, prefix, suffix);
-            return verifier.IsVanityAddress;
+            var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!prefix && !suffix) return address => address.Contains(text, comparison);
+            return address => (!prefix || address.AsSpan(1).StartsWith(text, comparison))
+                           && (!suffix || address.EndsWith(text, comparison));
         }
 
         using var stream = typeof(Options).Assembly.GetManifestResourceStream("Dictionary.txt")!;

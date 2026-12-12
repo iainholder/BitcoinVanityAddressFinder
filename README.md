@@ -25,6 +25,12 @@ cli/bin/Release/net10.0/vanity --dictionary --min-length 4 --suffix --ignore-cas
 - By default the search uses all but one logical processor, with at least one worker. Progress goes to stderr. Press Ctrl+C to cancel. Longer searches can take a very long time.
 - Run `bash cli/smoke-test.sh` on Linux to build and test the CLI.
 
+### How the CLI searches
+
+Each worker draws a fresh cryptographically random starting key for every batch of 256 candidates. It computes consecutive public keys by adding the secp256k1 generator and converts the points together. Keys within a batch are related, so the CLI returns only one match and discards the rest. Never reuse a batch to generate multiple wallet keys.
+
+Case-sensitive text prefixes get an additional speedup. The CLI uses the prefix to rule out hashes before computing checksums and Base58 strings. Every potential match still goes through the full text check. Before displaying a result, the CLI regenerates the address from the winning private key using NBitcoin and checks that it matches.
+
 ## Windows desktop build
 Clone in and build using Visual Studio. Community Edition is free.
 

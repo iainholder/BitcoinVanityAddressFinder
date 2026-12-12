@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 dotnet build -c Release
+dotnet run -c Release --project ../cli-tests
 app=bin/Release/net10.0/vanity
 
 search() {
