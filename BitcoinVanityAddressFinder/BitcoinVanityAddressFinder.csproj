@@ -13,7 +13,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
-    <PackageReference Include="NBitcoin" Version="10.0.24" />
+    <ProjectReference Include="../core/Vanity.Core.csproj" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="NUnit" Version="5.0.0" />
   </ItemGroup>
@@ -22,11 +22,6 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="TODO.txt" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Services\Dictionary.txt">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <Resource Include="bitcoin-logo.png" />

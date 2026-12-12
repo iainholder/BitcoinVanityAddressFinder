@@ -4,6 +4,8 @@ using NBitcoin.Crypto;
 using NBitcoin.DataEncoders;
 using NBitcoin.Secp256k1;
 
+namespace Vanity.Core;
+
 internal sealed class SearchWorker(Network network, Func<string, bool> matches, PrefixFilter? filter)
 {
     private const int BatchSize = 256;

@@ -16,7 +16,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // using GalaSoft.MvvmLight;
 
-using BitcoinVanityAddressFinder.Services;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommonServiceLocator;
 
@@ -48,7 +47,6 @@ namespace BitcoinVanityAddressFinder.ViewModel
 
             Ioc.Default.ConfigureServices(
                 new Microsoft.Extensions.DependencyInjection.ServiceCollection()
-                    .AddSingleton<IServiceFactory, ServiceFactory>()
                     .AddSingleton<VanityAddressViewModel>()
                     .BuildServiceProvider()
             );

@@ -3,6 +3,8 @@ using System.Numerics;
 using NBitcoin;
 using NBitcoin.DataEncoders;
 
+namespace Vanity.Core;
+
 // Reject impossible prefixes before calculating the checksum and encoding Base58.
 // Compare only the high 64 bits of the hash. Boundary cases and suffixes are
 // always checked by the full string matcher.
@@ -46,6 +48,8 @@ internal sealed class PrefixFilter
                 ranges.Add(((ulong)(low >> 128), (ulong)(high >> 128)));
         }
     }
+
+    internal double Probability => ranges.Sum(r => (double)(r.High - r.Low) + 1) / Math.Pow(2, 64);
 
     public bool Allows(ReadOnlySpan<byte> hash)
     {

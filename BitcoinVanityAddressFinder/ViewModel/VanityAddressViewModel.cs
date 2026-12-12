@@ -7,10 +7,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using BitcoinVanityAddressFinder.Annotations;
-using BitcoinVanityAddressFinder.Services;
+using Vanity.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.Mvvm.Messaging;
+using System.Windows.Threading;
 using NBitcoin;
 
 namespace BitcoinVanityAddressFinder.ViewModel
@@ -23,17 +23,13 @@ namespace BitcoinVanityAddressFinder.ViewModel
 
     public sealed class VanityAddressViewModel : ObservableObject, IDataErrorInfo
     {
-        private readonly IServiceFactory _serviceFactory;
-
-        private string _attemptCountMessageTokenGuid = "";
+        private SearchPlan _plan;
 
         private CancellationTokenSource _cancellationTokenSource;
         private bool _isSearching;
 
-        public VanityAddressViewModel(IServiceFactory serviceFactory)
+        public VanityAddressViewModel()
         {
-            _serviceFactory = serviceFactory;
-
             SearchCommand = new RelayCommand(Search, CanExecuteSearch);
             CancelCommand = new RelayCommand(Cancel, CanCancel);
 
@@ -43,24 +39,27 @@ namespace BitcoinVanityAddressFinder.ViewModel
             ModeComboBoxItems = [SearchMode.String, SearchMode.Dictionary];
             ModeComboBoxSelectedItem = SearchMode.String;
 
-            DictionaryLengthComboBoxItems = Enumerable.Range(3, 5);
             DictionaryLengthComboBoxSelectedItem = 3;
 
             NetworkComboBoxItems = [Network.Main, Network.TestNet, Network.RegTest];
             NetworkComboBoxSelectedItem = Network.Main;
 
             CoreComboBoxItems = Enumerable.Range(1, Environment.ProcessorCount);
-            CoreComboBoxSelectedItem = Environment.ProcessorCount - 1;
+            CoreComboBoxSelectedItem = Math.Max(1, Environment.ProcessorCount - 1);
         }
 
         [UsedImplicitly]
-        public IEnumerable<int> DictionaryLengthComboBoxItems { get; set; }
+        public IEnumerable<int> DictionaryLengthComboBoxItems => Enumerable.Range(3, SearchPlan.MaxWordLength(!IsCaseSensitive) - 2);
 
         [UsedImplicitly]
         public int DictionaryLengthComboBoxSelectedItem
         {
             get;
-            set => SetProperty(ref field, value);
+            set
+            {
+                if (!SetProperty(ref field, value)) return;
+                RefreshPlan();
+            }
         }
 
         [UsedImplicitly]
@@ -74,7 +73,7 @@ namespace BitcoinVanityAddressFinder.ViewModel
             {
                 SetProperty(ref field, value);
                 OnPropertyChanged(nameof(IsStringSearchMode));
-                SearchCommand.NotifyCanExecuteChanged();
+                RefreshPlan();
             }
         }
 
@@ -88,7 +87,11 @@ namespace BitcoinVanityAddressFinder.ViewModel
         public Network NetworkComboBoxSelectedItem
         {
             get;
-            set => SetProperty(ref field, value);
+            set
+            {
+                if (!SetProperty(ref field, value)) return;
+                RefreshPlan();
+            }
         }
 
         [UsedImplicitly]
@@ -100,7 +103,7 @@ namespace BitcoinVanityAddressFinder.ViewModel
             get;
             set
             {
-                if (value > Environment.ProcessorCount - 1)
+                if (Environment.ProcessorCount > 1 && value == Environment.ProcessorCount)
                 {
                     if (MessageBox.Show($"You should leave one core for Windows and other running processes.{Environment.NewLine}" +
                                         $"If you are sure you want to use all your CPU cores and understand the implications, press OK. Otherwise press Cancel to default to {Environment.ProcessorCount - 1}.", "Cores",
@@ -134,8 +137,7 @@ namespace BitcoinVanityAddressFinder.ViewModel
             get;
             set
             {
-                SetProperty(ref field, value.Replace(" ", ""));
-                SearchCommand.NotifyCanExecuteChanged();
+                if (SetProperty(ref field, value.Replace(" ", ""))) RefreshPlan();
             }
         }
 
@@ -169,21 +171,36 @@ namespace BitcoinVanityAddressFinder.ViewModel
         public bool IsCaseSensitive
         {
             get;
-            set => SetProperty(ref field, value);
+            set
+            {
+                if (!SetProperty(ref field, value)) return;
+                int max = SearchPlan.MaxWordLength(!value);
+                if (DictionaryLengthComboBoxSelectedItem > max) DictionaryLengthComboBoxSelectedItem = max;
+                OnPropertyChanged(nameof(DictionaryLengthComboBoxItems));
+                RefreshPlan();
+            }
         }
 
         [UsedImplicitly]
         public bool IsStartsWith
         {
             get;
-            set => SetProperty(ref field, value);
+            set
+            {
+                if (!SetProperty(ref field, value)) return;
+                RefreshPlan();
+            }
         }
 
         [UsedImplicitly]
         public bool IsEndsWith
         {
             get;
-            set => SetProperty(ref field, value);
+            set
+            {
+                if (!SetProperty(ref field, value)) return;
+                RefreshPlan();
+            }
         }
 
         [UsedImplicitly]
@@ -201,139 +218,98 @@ namespace BitcoinVanityAddressFinder.ViewModel
         }
 
         [UsedImplicitly]
-        public int AttemptCount
+        public long AttemptCount
         {
             get;
             set => SetProperty(ref field, value);
         }
 
-        public string this[string columnName]
+        public string SearchDetails
         {
-            get
+            get;
+            set => SetProperty(ref field, value);
+        }
+
+        public string Error { get; private set; } = "";
+        public string this[string columnName] => columnName == nameof(VanityText) && IsStringSearchMode ? Error : "";
+
+        private void RefreshPlan()
+        {
+            if (NetworkComboBoxSelectedItem == null) return;
+            _plan = null;
+            Error = "";
+            if (IsStringSearchMode && VanityText.Length == 0)
             {
-                switch (columnName)
-                {
-                    case nameof(VanityText):
-                        {
-                            if (!VanityText.All(char.IsLetterOrDigit))
-                            {
-                                Error = "Letters and numbers only";
-                                return Error;
-                            }
-
-                            if (VanityText.Length >= 8)
-                            {
-                                Error = "That would take too long";
-                                return Error;
-                            }
-
-                            if (VanityText.Length is > 0 and < 8)
-                            {
-                                return "";
-                            }
-
-                            return "Error";
-                        }
-                }
-
-                return "";
+                SearchDetails = $"Enter 1–{SearchPlan.MaxTextLength} Base58 characters.";
+                SearchCommand.NotifyCanExecuteChanged();
+                return;
             }
-        }
-
-        public string Error { get; private set; }
-
-        private bool CanExecuteSearch()
-        {
-            if (IsStringSearchMode)
+            try
             {
-                return this[nameof(VanityText)] == "" && !_isSearching;
+                _plan = new SearchPlan(NetworkComboBoxSelectedItem, IsStringSearchMode ? VanityText : null,
+                    DictionaryLengthComboBoxSelectedItem, !IsCaseSensitive, IsStartsWith, IsEndsWith);
             }
-
-            return !_isSearching;
+            catch (ArgumentException error)
+            {
+                Error = error.Message;
+            }
+            SearchDetails = _plan?.Summary ?? Error;
+            OnPropertyChanged(nameof(VanityText));
+            SearchCommand.NotifyCanExecuteChanged();
         }
 
-        private void Cancel()
-        {
-            _cancellationTokenSource.Cancel();
-        }
+        private bool CanExecuteSearch() => _plan != null && !IsSearching;
 
-        private bool CanCancel()
-        {
-            return IsSearching;
-        }
+        private void Cancel() => _cancellationTokenSource?.Cancel();
+
+        private bool CanCancel() => IsSearching;
 
         private async void Search()
         {
-            Address = "";
-            PrivateKey = "";
+            var plan = _plan;
+            if (plan == null || IsSearching) return;
+            int threads = CoreComboBoxSelectedItem;
+            var search = new VanitySearch(plan);
+            using var cancellation = new CancellationTokenSource();
+            _cancellationTokenSource = cancellation;
+            Address = PrivateKey = "";
             IsSearching = true;
-            string s = CoreComboBoxSelectedItem == 1 ? "" : "s";
-            StatusText = $"[00:00:00] Searching using {CoreComboBoxSelectedItem} core{s}...";
             AttemptCount = 0;
-            _attemptCountMessageTokenGuid = Guid.NewGuid().ToString();
-
-            var stopwatch = new Stopwatch();
-
-            WeakReferenceMessenger.Default.Register<string, string>(this, _attemptCountMessageTokenGuid, (recipient, message) =>
+            StatusText = $"Searching with {threads} worker(s)…";
+            SearchDetails = plan.Summary;
+            var stopwatch = Stopwatch.StartNew();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (_, _) =>
             {
-                var vm = (VanityAddressViewModel)recipient;
-                vm.AttemptCount = int.Parse(message);
-                vm.StatusText = $"[{stopwatch.Elapsed:hh\\:mm\\:ss}] Searching using {vm.CoreComboBoxSelectedItem} core{s} at {vm.AttemptCount / stopwatch.Elapsed.TotalSeconds:N0} keys per second...";
-            });
-
-            _cancellationTokenSource = new CancellationTokenSource();
-            var ct = _cancellationTokenSource.Token;
-
-            using var vanityAddressService = _serviceFactory.GetVanityAddressService();
-
+                AttemptCount = search.Attempts;
+                double rate = AttemptCount / stopwatch.Elapsed.TotalSeconds;
+                StatusText = $"[{stopwatch.Elapsed:g}]  {rate:N0} keys/s";
+                SearchDetails = $"{plan.Summary}  {plan.Estimate(rate)}".Trim();
+            };
+            timer.Start();
             try
             {
-                stopwatch.Start();
-
-                var result = await vanityAddressService.Search(
-                    CoreComboBoxSelectedItem,
-                    ModeComboBoxSelectedItem,
-                    VanityText,
-                    DictionaryLengthComboBoxSelectedItem,
-                    IsCaseSensitive,
-                    IsStartsWith,
-                    IsEndsWith,
-                    NetworkComboBoxSelectedItem,
-                    _attemptCountMessageTokenGuid,
-                    ct);
-
-                stopwatch.Stop();
-
-                var vanityPrivateKey = result;
-                Address = vanityPrivateKey?.PubKey.GetAddress(ScriptPubKeyType.Legacy, NetworkComboBoxSelectedItem).ToString();
-                PrivateKey = vanityPrivateKey?.GetWif(NetworkComboBoxSelectedItem).ToString();
-                StatusText = $"[{stopwatch.Elapsed:hh\\:mm\\:ss}] Completed after searching {AttemptCount} keys at {AttemptCount / stopwatch.Elapsed.TotalSeconds:N0} keys per second.";
-
-                if (IsBeep)
-                {
-                    Console.Beep(808, 303);
-                }
+                using var key = await Task.Run(() => search.Run(threads, cancellation.Token));
+                Address = key.PubKey.GetAddress(ScriptPubKeyType.Legacy, plan.Network).ToString();
+                PrivateKey = key.GetWif(plan.Network).ToString();
+                StatusText = $"Completed in {stopwatch.Elapsed:g} at {search.Attempts / stopwatch.Elapsed.TotalSeconds:N0} keys/s";
+                if (IsBeep) Console.Beep(808, 303);
             }
-            catch (AggregateException ae)
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
-                if (_cancellationTokenSource.IsCancellationRequested)
-                {
-                    StatusText = $"[{stopwatch.Elapsed:hh\\:mm\\:ss}] Search cancelled";
-                }
-                else
-                {
-                    MessageBox.Show(ae.Flatten().ToString());
-                    StatusText = $"[{stopwatch.Elapsed:hh\\:mm\\:ss}] Error";
-                }
+                StatusText = "Search cancelled";
+            }
+            catch (Exception)
+            {
+                StatusText = "Search failed. No result available.";
             }
             finally
             {
-                stopwatch.Stop();
-                WeakReferenceMessenger.Default.Unregister<string, string>(this, _attemptCountMessageTokenGuid);
+                timer.Stop();
+                AttemptCount = search.Attempts;
+                SearchDetails = plan.Summary;
+                _cancellationTokenSource = null;
                 IsSearching = false;
-                await _cancellationTokenSource.CancelAsync();
-                _cancellationTokenSource.Dispose();
-                SearchCommand.NotifyCanExecuteChanged();
             }
         }
     }
